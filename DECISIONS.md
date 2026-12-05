@@ -4,3 +4,8 @@
 - 2026-12-05 Grasp completeness = "jaw opens, then returns to rest". A zig-zag open/close/open pattern failed on thick objects, where the closing amplitude is small.
 - 2026-12-05 Selectivity thresholds are set on the full natural distribution, not a pre-cleaned pool (avoids understating good-data rejection).
 - 2026-12-05 The blacked top camera is documented in the card, so it is treated as metadata, not a defect. Duplicates are undocumented, so they are reported as a finding.
+- 2026-12-05 OpenGVL video sample: the first video file of 6 tasks whose top camera works. 19 soft-yubi tasks have a blacked-out top camera (documented in the dataset card, so not reported as a defect).
+- 2026-12-05 OpenGVL parsing is by order of appearance, and accepts `{NN}%`. Models renumber frames and copy the template's braces; strict label matching dropped most answers. Stored outputs were rescored with `scripts/rescore_opengvl.py`.
+- 2026-12-05 Model choice: Qwen3-VL-30B-A3B 4-bit (MLX). Qwen2.5-VL-3B and 7B give near-constant answers (VOC ≈ 0), even on an easy fixed-camera dataset.
+- 2026-12-05 Validated on a public SO-101 fixed-camera dataset first (VOC 0.65 / −0.84 reversed), before interpreting soft-yubi results. That separates "the method is broken" from "this camera is hard".
+- 2026-12-05 Result: the VLM progress score does not separate action-flagged episodes (AUC 0.38–0.51). It is kept as a weak check on the action flags, not a replacement. Closed models are left for later-B (needs an API key).
