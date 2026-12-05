@@ -1,0 +1,86 @@
+# robot-data-curation
+
+Data-quality filters for robot demonstration datasets, a synthetic-corruption benchmark to measure
+them, and an analysis of **Lute's public `soft-yubi-100h` dataset** (51,118 bimanual episodes, 99.2 h,
+54 tasks, LeRobot v3.0).
+
+It reproduces and extends the two filters from Lute's post *"From the noise to the useful signal"*
+(action discontinuity and per-joint variability, scored by **selectivity ratio**), and adds checks for
+the failure modes I actually found in the data.
+
+> Data: [LuteCorp/soft-yubi-100h](https://huggingface.co/datasets/LuteCorp/soft-yubi-100h),
+> PolyForm Noncommercial 1.0.0. Used here for non-commercial research. **No raw data is redistributed**:
+> this repo contains code and derived statistics only.
+
+## Key findings (state/action/freshness data only, 2 GB; no video needed)
+
+1. **215 exact duplicate episodes, undocumented.** In `mid-train/mirror_clean_spray`, episodes
+   206–411 are byte-identical copies of episodes 0–205 in both state and action: 16.5% of that task's
+   episodes. The wrist-camera video files show the same pattern. Five video files per wrist camera have
+   identical SHA-256 hashes (`wrist_left`: 24 files, 19 unique; `wrist_right`: 21 files, 16 unique).
+   This looks like one recording block ingested twice. Smaller cases: `pads` (6), `power_tool_battery`
+   (2), `baby_wipes` (1). Duplicates silently up-weight some demonstrations during training.
+2. **Tracking glitches are rare but real.** 0.59% of episode-hands contain a jump of more than 10 cm
+   within one frame (more than 3 m/s, impossible for a human hand). The worst cases jump 2–3.5 m in one
+   frame (`baby_wipes` #48, `tea_green` #102–105, `pads` #3/#11/#31).
+3. **Lute's whole-episode variance filter misses the corruptions it targets in this benchmark.** At a 2%
+   real-episode rejection budget it catches about 0% of injected spikes and jitter, because
+   task motion dominates episode variance. **A second-difference ("jitter") variant catches 90% of
+   spikes and 95% of jitter** at the same budget.
+4. **No action-only filter catches slow tracking drift** (0% at a 2% budget). That needs a check of
+   vision against state, which is the next step (OpenGVL-style VLM scoring).
+5. **Grip.** The jaw value during a hold separates items into "pinched flat" (cereal bags, almonds, tile
+   spacers, fruit purée: the jaw closes *past* its relaxed rest value) and "held open" (bottles,
+   kitchen roll). The jaw value mixes object width with how hard it is squeezed, so position alone cannot
+   tell a thin rigid item from a squashed soft one. That is the gap fingertip touch closes.
+6. **Validation of a cheap check:** the dataset card documents blacked-out top cameras. A detector that
+   reads only video bitrate (0.05 kB/frame vs 11–59 kB/frame) recovers exactly the 19 tasks the card
+   marks as fully blacked.
+
+![catch rate](results/selectivity/catch_rate_heatmap.png)
+![jaw hold](results/jaw_hold_by_item.png)
+
+## Filters (`src/robot_data_curation/filters.py`)
+
+| score | catches | how |
+|---|---|---|
+| `discontinuity` | teleop/tracking jumps | max per-frame L∞ jump of quantile-normalised action |
+| `variability` | erratic demos (Lute-style) | per-dim episode variance ÷ subset median, active hand's wrist + jaw |
+| `jitter` | high-frequency noise | the same on the 2nd difference of the action |
+| `stale_flags` | dropped stream data | longest run of `is_fresh == False` |
+| `frozen` | silent stalls | longest run of exactly frozen action (last frame excluded: it repeats by design) |
+| `incomplete` | truncated / unreleased grasps | jaw opens, then must return to rest by the end |
+| `duplicate` | double ingestion | hash of the rounded action sequence |
+| `tracking_jump_m` | impossible motion | max hand displacement per frame in metres |
+
+soft-yubi specifics, learned from the data: `action[t] == state[t+1]`; the hand doing the task varies
+per episode (the idle gripper reports a constant); the jaw rests slightly open (~0.06).
+
+## Benchmark method
+
+For each subset (≥100 episodes), 240 clean episodes are drawn. 120 stay clean, and 120 get one of five
+corruptions (spike, jitter, freeze, truncate, drift) at three severities. Thresholds are set on the
+**natural distribution of all real episodes** of that subset (e.g. the 98th percentile = 2% budget).
+"Caught" is the share of corrupted episodes above the threshold. Corruptions are my own design, sized
+relative to each episode's typical per-frame step (`corrupt.py`). Treat absolute catch rates as
+benchmark-specific; the ranking between filters is the robust part.
+
+## Usage
+
+```bash
+uv sync
+uv run python scripts/download_softyubi.py      # non-video files only, ~2 GB
+uv run curate --root data/soft-yubi-100h --out results/reports   # CSV + HTML per task
+uv run python scripts/exp_selectivity.py && uv run python scripts/analyse_selectivity.py
+uv run python scripts/analyse_real_glitches_and_grip.py
+uv run pytest
+```
+
+Current flag totals across all 54 tasks: 4,337 of 51,118 episodes (8.5%). The `incomplete` rule
+drives most of them (2,115) and still needs a spot-check against video.
+
+## Next
+- OpenGVL (VLM temporal-progress, VOC) with local open VLMs (MLX) on a video sample, used to catch
+  drift and failed episodes that action-only filters miss; tasks with a working top camera first.
+- Spot-check `incomplete` and `tracking_jump_m` flags on video.
+- Curation-impact experiment (train on all vs filtered data) in simulation, where ground truth exists.
