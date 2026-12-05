@@ -23,9 +23,9 @@ PHRASES = {
     "context_completion": "Task Completion Percentage: {p}%",
     "eval_label": "Frame {i}:",
     "instruction": [
-        "Now, for the task of {instruction}, output the task completion percentage for the following frames that are "
-        "presented in random order. For each frame, format your response as follow: Frame {{i}}: Task Completion "
-        "Percentages:{{}}%",
+        ("Now, for the task of {instruction}, output the task completion percentage for the following frames that are "
+         "presented in random order. For each frame, format your response as follow: Frame {{i}}: Task Completion "
+         "Percentages:{{}}%"),
         "Be rigorous and precise; percentage reflects task completion.",
         "Remember: frames are in random order.",
     ],
