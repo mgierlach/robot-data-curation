@@ -37,8 +37,22 @@ the failure modes I actually found in the data.
    reads only video bitrate (0.05 kB/frame vs 11–59 kB/frame) recovers exactly the 19 tasks the card
    marks as fully blacked.
 
+7. **Progress estimation with a local VLM works on a fixed robot camera, but not on soft-yubi's head
+   camera.** I reimplemented the OpenGVL protocol and ran it with Qwen3-VL-30B-A3B (4-bit, local). The
+   protocol: 15 shuffled frames, a 0% anchor frame, 2 in-context episodes, and Value-Order Correlation (VOC).
+   - Sanity check on a public SO-101 dataset with a fixed overhead camera: **VOC 0.65**, and **−0.84** when
+     the same video plays backwards. The method works when progress is visible.
+   - soft-yubi head-mounted camera: VOC 0.10. The operator looks around, and the final scene often looks like
+     the first.
+   - soft-yubi wrist camera of the active hand: VOC 0.25. It separates forward from reversed episodes with
+     AUC 0.86.
+   - The VLM's progress scores do **not** distinguish the episodes my action filters flagged (AUC ≈ 0.4–0.5).
+     So at this model size, VLM progress is a weak check on the action flags, not a replacement for them.
+   - Qwen2.5-VL-7B gives near-constant answers (VOC ≈ 0) on every camera.
+
 ![catch rate](results/selectivity/catch_rate_heatmap.png)
 ![jaw hold](results/jaw_hold_by_item.png)
+![voc](results/opengvl/voc_by_camera.png)
 
 ## Filters (`src/robot_data_curation/filters.py`)
 
@@ -79,8 +93,18 @@ uv run pytest
 Current flag totals across all 54 tasks: 4,337 of 51,118 episodes (8.5%). The `incomplete` rule
 drives most of them (2,115) and still needs a spot-check against video.
 
+## OpenGVL reproduction notes (`progress.py`, `scripts/exp_opengvl.py`)
+- Follows upstream defaults: the `default` prompt and prompt phrases, frames from `linspace(1, T-1, 15)`,
+  244 px images, the first frame as the 0% anchor, and context episodes labelled with linear completion.
+- Parsing has to be lenient. Models renumber frames (continuing after the context frames) and copy the
+  template's braces (`{40}%`). So I parse in order of appearance, as upstream's regex mapper does, and
+  accept braces.
+- Sample: the first video file of 6 tasks with a working top camera (box, wire, zupa, candy_mamba,
+  cereal_chocapic, glue). That is 8 normal, 3 reversed and every flagged episode per task, per camera and
+  shot count: 312 queries, about 4.5 s each on an M5 Pro.
+- Closed models (Gemini) are not run here (no API key). See `../later-B.md`.
+
 ## Next
-- OpenGVL (VLM temporal-progress, VOC) with local open VLMs (MLX) on a video sample, used to catch
-  drift and failed episodes that action-only filters miss; tasks with a working top camera first.
 - Spot-check `incomplete` and `tracking_jump_m` flags on video.
+- A VLM fine-tuned for progress estimation (needs a GPU) to close the gap on egocentric footage.
 - Curation-impact experiment (train on all vs filtered data) in simulation, where ground truth exists.

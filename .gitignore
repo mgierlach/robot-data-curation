@@ -6,3 +6,6 @@ results/**/*.pkl
 results/reports/
 results/duplicates/
 data_download.log
+data_video.log
+data_wrist.log
+models_download.log
