@@ -19,7 +19,10 @@ the failure modes I actually found in the data.
    episodes. The wrist-camera video files show the same pattern. Five video files per wrist camera have
    identical SHA-256 hashes (`wrist_left`: 24 files, 19 unique; `wrist_right`: 21 files, 16 unique).
    This looks like one recording block ingested twice. Smaller cases: `pads` (6), `power_tool_battery`
-   (2), `baby_wipes` (1). Duplicates silently up-weight some demonstrations during training.
+   (2), `baby_wipes` (1). Duplicates silently up-weight some demonstrations during training: in
+   `mirror_clean_spray`, 22.9% of frames are second copies, so 206 demonstrations get double weight.
+   Dataset-wide it is small (215 of 51,118 episodes, 0.42%), so it is easy to fix (see
+   [Duplicates: list and fix](#duplicates-list-and-fix)).
 2. **Tracking glitches are rare but real.** 0.59% of episode-hands contain a jump of more than 10 cm
    within one frame (more than 3 m/s, impossible for a human hand). The worst cases jump 2–3.5 m in one
    frame (`baby_wipes` #48, `tea_green` #102–105, `pads` #3/#11/#31).
@@ -53,6 +56,27 @@ the failure modes I actually found in the data.
 ![catch rate](results/selectivity/catch_rate_heatmap.png)
 ![jaw hold](results/jaw_hold_by_item.png)
 ![voc](results/opengvl/voc_by_camera.png)
+
+## Duplicates: list and fix
+`scripts/list_duplicates.py` writes the affected episodes as derived metadata (indices only, no data):
+`results/duplicate_pairs.csv` (`subset, episode, copy_of, frames`) and `results/duplicate_summary.csv`.
+
+| subset | episodes | extra copies | share of episodes | share of frames |
+|---|---|---|---|---|
+| mid-train/mirror_clean_spray | 1248 | 206 | 16.5% | 22.9% |
+| mid-train/pads | 684 | 6 | 0.9% | 1.2% |
+| mid-train/power_tool_battery | 473 | 2 | 0.4% | 0.4% |
+| mid-train/baby_wipes | 789 | 1 | 0.1% | 0.2% |
+
+Fix at load time: drop the listed episodes (the first copy is kept), or run the same check on new data:
+```python
+import pandas as pd
+drop = pd.read_csv("results/duplicate_pairs.csv").groupby("subset").episode.apply(set)
+keep = [i for i in range(n_episodes) if i not in drop.get(subset, set())]
+# for new data: robot_data_curation.filters.duplicate_flags(list_of_action_arrays) -> 1.0 marks a repeat
+```
+Exact-match hashing of the rounded action sequence is deliberately strict: it finds re-ingested
+recordings, not similar demonstrations.
 
 ## Filters (`src/robot_data_curation/filters.py`)
 
