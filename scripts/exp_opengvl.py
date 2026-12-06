@@ -13,11 +13,12 @@ ap.add_argument("--tasks", nargs="+", default=["sft/box", "sft/wire", "sft/zupa"
                                                 "mid-train/cereal_chocapic", "mid-train/glue"])
 ap.add_argument("--root", default="data/soft-yubi-100h"); ap.add_argument("--cam", default="top", help="camera key, or 'wrist_active'")
 ap.add_argument("--instruction", default=None); ap.add_argument("--tag", default="")
+ap.add_argument("--adapter", default=None, help="LoRA adapter folder (scripts/ft_progress_data.py + mlx_vlm.train)")
 ap.add_argument("--n_eval", type=int, default=8); ap.add_argument("--n_reversed", type=int, default=3)
 a = ap.parse_args()
 R = a.root; out = Path(f"results/opengvl/{a.model.split('/')[-1]}{a.tag}.jsonl"); out.parent.mkdir(parents=True, exist_ok=True)
 done = {json.loads(l)["key"] for l in out.open()} if out.exists() else set()
-m = MLXVLM(a.model)
+m = MLXVLM(a.model, adapter_path=a.adapter)
 for task in a.tasks:
     sub = load_subset(R, task); item = task.split("/")[-1].replace("_", " ")
     instr = a.instruction or f"pick and place the {item}"
@@ -50,7 +51,7 @@ for task in a.tasks:
             msgs, imgs, fe = build_messages(ev, ctx_all[:shots])
             t = time.time(); txt = m(msgs, imgs); dt = time.time() - t
             pred = parse(txt, fe, len(ev.order))
-            rec = dict(key=key, model=a.model, task=task, cam=a.cam, episode=ep, kind=kind, shots=shots, voc=voc(pred, ev.order),
+            rec = dict(key=key, model=a.model, adapter=a.adapter, task=task, cam=a.cam, episode=ep, kind=kind, shots=shots, voc=voc(pred, ev.order),
                        parsed=sum(p is not None for p in pred), pred=pred, order=ev.order, seconds=round(dt, 1), raw=txt[:3000])
             with out.open("a") as f: f.write(json.dumps(rec) + "\n")
             print(f"{key:55s} VOC={rec['voc']:+.2f} parsed={rec['parsed']}/15 {dt:.0f}s", flush=True)

@@ -9,3 +9,5 @@ data_download.log
 data_video.log
 data_wrist.log
 models_download.log
+runs/
+logs/

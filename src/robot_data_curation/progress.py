@@ -105,10 +105,10 @@ def voc(pred_shuffled: list[float | None], order: list[int]) -> float:
 
 
 class MLXVLM:
-    def __init__(self, model_id: str, max_tokens: int = 1000):
+    def __init__(self, model_id: str, max_tokens: int = 1000, adapter_path: str | None = None):
         from mlx_vlm import load
         self.model_id = model_id
-        self.model, self.processor = load(model_id)
+        self.model, self.processor = load(model_id, adapter_path=adapter_path)
         self.max_tokens = max_tokens
 
     def __call__(self, messages: list[dict], images: list[Image.Image], temperature: float = 0.0) -> str:
