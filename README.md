@@ -53,9 +53,26 @@ the failure modes I actually found in the data.
      So at this model size, VLM progress is a weak check on the action flags, not a replacement for them.
    - Qwen2.5-VL-7B gives near-constant answers (VOC ≈ 0) on every camera.
 
+8. **A small fine-tuned model reads progress where the 30B model could not.** A LoRA adapter on Qwen2.5-VL-3B
+   (4-bit, rank 16, 2 epochs, ~55 min and 9 GB peak on a laptop GPU, `scripts/run_ft_progress.sh`). It is
+   trained on the zero-shot OpenGVL query, built from clean episodes that are not in the evaluation set. The
+   evaluation uses the same 48 episodes and protocol as finding 7, 0-shot.
+   - Head camera VOC goes from **−0.01** (untuned) to **+0.57 ± 0.05**, against +0.10 for the 30B 2-shot
+     model. The fine-tuned 3B beats it on the paired episodes (Wilcoxon p ≈ 3×10⁻⁹) and is positive on 47/48.
+   - **Unseen tasks:** with `sft/wire` and `mid-train/glue` left out of training entirely, it still reaches
+     **+0.49 ± 0.06** on them (+0.57 on the trained tasks). Most of the gain transfers across tasks of the same
+     embodiment.
+   - Forward vs reversed AUC is 0.91, but reversed episodes score about 0 rather than strongly negative. The
+     model partly learned "spread the frames out" rather than reading time backwards.
+   - It still does not separate the episodes the action filters flagged (AUC 0.43 with all tasks trained). On
+     these tasks VLM progress complements the action filters; it doesn't replace them.
+   - The training frames and the adapter stay local (soft-yubi is noncommercial). Only the predictions
+     (`results/opengvl/*_softyubi_{base3b,ft3b*}.jsonl`) and `ft_summary.csv` are in the repo.
+
 ![catch rate](results/selectivity/catch_rate_heatmap.png)
 ![jaw hold](results/jaw_hold_by_item.png)
 ![voc](results/opengvl/voc_by_camera.png)
+![fine-tuned voc](results/opengvl/ft_voc.png)
 
 ## Duplicates: list and fix
 `scripts/list_duplicates.py` writes the affected episodes as derived metadata (indices only, no data):

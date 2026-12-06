@@ -60,8 +60,8 @@ ax.axvline(0, color="#9c9c9c", lw=1)
 ax.set_yticks(yy, P.arm, fontsize=8.5, color="#191919")
 ax.set_xlim(-0.2, 1.0)
 ax.set_xlabel("Value-Order Correlation on held-out episodes (mean ± s.e.)", fontsize=9, color="#666666")
-ax.set_title("Head-camera progress estimation: a locally fine-tuned 3B model",
-             loc="left", fontsize=10, color="#191919")
+fig.suptitle("Head-camera progress estimation: a locally fine-tuned 3B model", x=0.01, ha="left", fontsize=10,
+             color="#191919")
 for sp in ["top", "right"]:
     ax.spines[sp].set_visible(False)
 ax.spines["left"].set_color("#9c9c9c"); ax.spines["bottom"].set_color("#9c9c9c"); ax.tick_params(length=0, labelsize=8)
