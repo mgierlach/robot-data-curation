@@ -1,0 +1,35 @@
+{
+ "dataset": "tacsim-fragile-noisy",
+ "robot_type": "so101_tactile_sim",
+ "fps": 30,
+ "episodes": 450,
+ "frames": 77298,
+ "hours": 0.72,
+ "action_dim": 7,
+ "state_dim": 7,
+ "cameras": [
+  "observation.images.front",
+  "observation.images.wrist"
+ ],
+ "drop": 0,
+ "review": 7,
+ "flags": {
+  "nonfinite": 0,
+  "duplicate": 0,
+  "too_short": 6,
+  "idle": 0,
+  "discontinuity": 0,
+  "jitter": 0,
+  "frozen": 1,
+  "stale": 0
+ },
+ "thresholds": {
+  "too_short": 48.25,
+  "idle": 0.5860888345548269,
+  "discontinuity": 1.0037526935608023,
+  "jitter": 0.07047446768385356,
+  "frozen": 30,
+  "stale": 3
+ },
+ "blank_video_files": 2
+}

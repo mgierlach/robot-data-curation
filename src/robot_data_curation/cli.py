@@ -96,3 +96,31 @@ def main(argv: list[str] | None = None) -> None:
 
 if __name__ == "__main__":
     main()
+
+
+def dataset_main(argv: list[str] | None = None) -> None:
+    """curate-dataset: one command from a LeRobot v3 dataset (local path or Hub repo id) to a quality report."""
+    from .generic import run
+    from .io import list_subsets
+    ap = argparse.ArgumentParser(prog="curate-dataset", description=dataset_main.__doc__)
+    ap.add_argument("dataset", help="local dataset root, or a Hugging Face repo id such as lerobot/svla_so101_pickplace")
+    ap.add_argument("--out", default="results/onboarding")
+    ap.add_argument("--videos", action="store_true", help="when downloading, also fetch video files (camera check)")
+    a = ap.parse_args(argv)
+    root = Path(a.dataset)
+    if not root.exists():
+        from huggingface_hub import snapshot_download
+        pats = ["meta/**", "data/**", "*/*/meta/**", "*/*/data/**"] + (["videos/**", "*/*/videos/**"] if a.videos else [])
+        root = Path(snapshot_download(a.dataset, repo_type="dataset", allow_patterns=pats,
+                                      local_dir=Path("data") / a.dataset.split("/")[-1]))
+    name = a.dataset.rstrip("/").split("/")[-1]
+    subsets = ["."] if (root / "meta" / "info.json").exists() else list_subsets(root)
+    rows = []
+    for sub in subsets:
+        out = Path(a.out) / name / ("" if sub == "." else sub.replace("/", "__"))
+        s = run(root / sub, out, name if sub == "." else f"{name}/{sub}")
+        rows.append({k: v for k, v in s.items() if k not in ("flags", "thresholds", "cameras")} | s["flags"])
+        print(f"{s['dataset']:45s} {s['episodes']:6d} episodes  drop {s['drop']:5d}  review {s['review']:5d}  -> "
+              f"{out / 'report.html'}")
+    if len(rows) > 1:
+        pd.DataFrame(rows).to_csv(Path(a.out) / name / "_summary.csv", index=False)

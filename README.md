@@ -1,8 +1,12 @@
 # robot-data-curation
 
-Data-quality filters for robot demonstration datasets, a synthetic-corruption benchmark to measure
-them, and an analysis of **Lute's public `soft-yubi-100h` dataset** (51,118 bimanual episodes, 99.2 h,
-54 tasks, LeRobot v3.0).
+> **In plain words.** Robots learn from recorded demonstrations, and a few broken recordings (sensor glitches, shaky hands, accidental copies) quietly teach them bad habits. This repo finds those recordings automatically, measures how well each check really works, and gives a one-command quality report for any robot dataset, so data gets cleaned before GPU time is spent training on it.
+
+Data-quality filters for robot demonstration datasets, a synthetic-corruption benchmark to measure them, an
+analysis of **Lute's public `soft-yubi-100h` dataset** (51,118 bimanual episodes, 99.2 h, 54 tasks, LeRobot v3.0),
+and a one-command quality report for any LeRobot dataset.
+
+Short version for reviewers: [ONE_PAGER.md](ONE_PAGER.md).
 
 It reproduces and extends the two filters from Lute's post *"From the noise to the useful signal"*
 (action discontinuity and per-joint variability, scored by **selectivity ratio**), and adds checks for
@@ -11,6 +15,16 @@ the failure modes I actually found in the data.
 > Data: [LuteCorp/soft-yubi-100h](https://huggingface.co/datasets/LuteCorp/soft-yubi-100h),
 > PolyForm Noncommercial 1.0.0. Used here for non-commercial research. **No raw data is redistributed**:
 > this repo contains code and derived statistics only.
+
+**At a glance**
+| | |
+|---|---|
+| Duplicates | 215 undocumented exact-copy episodes; 22.9% of one task's frames are second copies |
+| Filters | the whole-episode variance filter catches ~0% of injected spikes and jitter at a 2% budget; a second-difference variant catches 90–95% |
+| Progress from video | a 30B VLM can't read progress from the head camera (VOC 0.10); a LoRA-tuned 3B model trained in ~1 h on a laptop reaches **0.57**, and **0.49** on tasks it never saw |
+| New data | `uv run curate-dataset <path or hub id>`: drop/review lists and an HTML report for any LeRobot v3 dataset in seconds |
+
+![fine-tuned voc](results/opengvl/ft_voc.png)
 
 ## Key findings (state/action/freshness data only, 2 GB; no video needed)
 
@@ -72,7 +86,26 @@ the failure modes I actually found in the data.
 ![catch rate](results/selectivity/catch_rate_heatmap.png)
 ![jaw hold](results/jaw_hold_by_item.png)
 ![voc](results/opengvl/voc_by_camera.png)
-![fine-tuned voc](results/opengvl/ft_voc.png)
+
+## Quality report for any LeRobot dataset (`curate-dataset`)
+The soft-yubi filters above know that dataset's layout. `curate-dataset` assumes nothing about the robot, so it is
+the first thing to run on a new dataset:
+```bash
+uv run curate-dataset lerobot/svla_so101_pickplace        # Hub repo id: downloads meta + parquet only (~0.5 MB here)
+uv run curate-dataset path/to/local/dataset --out results/onboarding
+```
+Output per dataset: `report.html`, `drop_episodes.csv` (certain defects: NaN/inf, exact duplicates),
+`review_episodes.csv` (outliers of the dataset's own distribution: one-frame jumps, jitter, truncation, idle or
+frozen action, stale streams), `episodes.csv` with every score, and a dead-camera check from video bitrate when
+videos are local. Rules are in `src/robot_data_curation/generic.py`.
+
+| dataset | episodes | drop | review | what it found |
+|---|---|---|---|---|
+| `lerobot/svla_so101_pickplace` (public) | 50 | 0 | 3 | 3 episodes where the commanded arm sits still for 1.1–2.5 s before it starts moving (harmless, but dead time in training); both cameras fine |
+| synthetic tacsim, 3 teleop-noise levels | 450 | 0 | 7 | the 6 truncated ones are all crushes, the frozen one never grasped; the jitter score ranks noisy vs clean episodes perfectly (AUC 1.0) but flags none, since noise affects 2/3 of the data: the report's distribution table is where that shows |
+| soft-yubi `mirror_clean_spray` | 1,248 | 206 | 7 | all 206 duplicates, without knowing the dataset's layout |
+
+Runs in well under a second per thousand episodes. Example reports: `results/onboarding/*/report.html`.
 
 ## Duplicates: list and fix
 `scripts/list_duplicates.py` writes the affected episodes as derived metadata (indices only, no data):
@@ -143,9 +176,14 @@ drives most of them (2,115) and still needs a spot-check against video.
 - Sample: the first video file of 6 tasks with a working top camera (box, wire, zupa, candy_mamba,
   cereal_chocapic, glue). That is 8 normal, 3 reversed and every flagged episode per task, per camera and
   shot count: 312 queries, about 4.5 s each on an M5 Pro.
-- Closed models (Gemini) are not run here (no API key). See `../later-B.md`.
+- Closed models (Gemini) are not run here (no API key).
 
 ## Next
 - Spot-check `incomplete` and `tracking_jump_m` flags on video.
-- A VLM fine-tuned for progress estimation (needs a GPU) to close the gap on egocentric footage.
+- Progress model: train with reversed episodes as negatives (reversed VOC is ≈ 0 today, not strongly negative), and
+  on the wrist camera.
 - Curation-impact experiment (train on all vs filtered data) in simulation, where ground truth exists.
+
+## License
+Code: MIT (see `LICENSE`). Derived statistics about soft-yubi-100h (episode indices, scores, model predictions) follow
+the dataset's PolyForm Noncommercial 1.0.0 terms.
